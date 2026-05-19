@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Control de Stock de Insertos</title>
+    <link rel="stylesheet" href="styles.css?v=20260512-supabase">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="supabase-config.js?v=20260512-supabase" defer></script>
+    <script src="seed-data.js?v=20260512-supabase" defer></script>
+    <script src="app.js?v=20260512-supabase" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <span class="brand-mark">CI</span>
+          <div>
+            <h1>Control de Insertos</h1>
+            <p>Sistema industrial de inventario, trazabilidad y consulta</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <span id="storageStatus" class="storage-status">Modo local</span>
+          <label class="button button-secondary" for="excelInput">Importar Excel</label>
+          <input id="excelInput" class="sr-only" type="file" accept=".xlsx,.xls">
+        </div>
+      </header>
+
+      <nav class="main-nav" aria-label="Secciones principales">
+        <button class="nav-link active" type="button" data-target="stock">Stock de Insertos</button>
+        <button class="nav-link" type="button" data-target="movimientos">Movimiento de Insertos</button>
+        <button class="nav-link" type="button" data-target="historial">Historial de Movimientos</button>
+        <button class="nav-link" type="button" data-target="dashboard">Dashboard</button>
+        <button class="nav-link" type="button" data-target="agregar">Agregar Nuevo Inserto</button>
+      </nav>
+
+      <main>
+        <section id="view-stock" class="view active">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">Inventario consolidado</span>
+              <h2>Stock de Insertos</h2>
+            </div>
+            <span id="stockCount" class="counter-pill">0 registros</span>
+          </div>
+
+          <div class="toolbar">
+            <label class="field compact">
+              <span>Buscar</span>
+              <input id="stockSearch" type="search" placeholder="Codigo, descripcion o subfamilia">
+            </label>
+            <label class="field compact">
+              <span>Subfamilia</span>
+              <select id="stockSubfamily"></select>
+            </label>
+            <label class="field compact">
+              <span>Ordenar</span>
+              <select id="stockSort">
+                <option value="descripcion">Descripcion A-Z</option>
+                <option value="subfamilia">Subfamilia A-Z</option>
+                <option value="stockDesc">Stock mayor a menor</option>
+                <option value="stockAsc">Stock menor a mayor</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Codigo / item</th>
+                  <th>Descripcion</th>
+                  <th>Subfamilia</th>
+                  <th>Stock actual</th>
+                  <th>Unidad</th>
+                  <th>Estado del stock</th>
+                </tr>
+              </thead>
+              <tbody id="stockTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="view-movimientos" class="view">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">Registro operativo</span>
+              <h2>Movimiento de Insertos</h2>
+            </div>
+            <span id="selectedStockBadge" class="counter-pill muted">Seleccione un inserto</span>
+          </div>
+
+          <form id="movementForm" class="industrial-form" autocomplete="off" novalidate>
+            <div class="form-grid">
+              <label class="field">
+                <span>Fecha de mov.</span>
+                <div class="inline-control">
+                  <input id="movementDate" type="date" required>
+                  <button id="todayBtn" class="icon-button" type="button" title="Usar fecha actual">Hoy</button>
+                </div>
+              </label>
+
+              <label class="field autocomplete-field">
+                <span>Inserto / item</span>
+                <input id="movementSearch" type="search" placeholder="Escriba CNMG, codigo o descripcion">
+                <div id="movementSuggestions" class="suggestions" role="listbox"></div>
+              </label>
+
+              <label class="field">
+                <span>Descripcion</span>
+                <input id="movementDescription" type="text" readonly>
+              </label>
+
+              <label class="field">
+                <span>Subfamilia</span>
+                <input id="movementSubfamily" type="text" readonly>
+              </label>
+
+              <label class="field">
+                <span>Tipo de mov.</span>
+                <select id="movementType" required>
+                  <option value="">Seleccione</option>
+                  <option value="Entrada">Entrada</option>
+                  <option value="Salida">Salida</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Cantidad</span>
+                <input id="movementQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="1" required>
+              </label>
+
+              <label class="field">
+                <span>Stock disponible</span>
+                <input id="movementCurrentStock" type="text" readonly>
+              </label>
+
+              <label class="field">
+                <span>Usuario responsable</span>
+                <input id="movementUser" type="text" placeholder="Nombre del operador">
+              </label>
+
+              <label class="field full">
+                <span>Comentario u observacion</span>
+                <textarea id="movementComment" rows="3" placeholder="Cambio por desgaste, reposicion, consumo por produccion..."></textarea>
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button class="button button-save" type="submit">Guardar movimiento</button>
+              <button id="clearMovementBtn" class="button button-danger" type="button">Borrar formulario</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="view-historial" class="view">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">Auditoria y trazabilidad</span>
+              <h2>Historial de Movimientos</h2>
+            </div>
+            <div class="split-actions">
+              <button id="exportCsvBtn" class="button button-secondary" type="button">Exportar CSV</button>
+              <button id="exportExcelBtn" class="button button-secondary" type="button">Exportar Excel</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <label class="field compact">
+              <span>Buscar</span>
+              <input id="historySearch" type="search" placeholder="Inserto, descripcion o subfamilia">
+            </label>
+            <label class="field compact">
+              <span>Fecha</span>
+              <input id="historyDate" type="date">
+            </label>
+            <label class="field compact">
+              <span>Mes</span>
+              <select id="historyMonth"></select>
+            </label>
+            <label class="field compact">
+              <span>Tipo</span>
+              <select id="historyType">
+                <option value="">Todos</option>
+                <option value="Entrada">Entrada</option>
+                <option value="Salida">Salida</option>
+              </select>
+            </label>
+            <label class="field compact">
+              <span>Subfamilia</span>
+              <select id="historySubfamily"></select>
+            </label>
+          </div>
+
+          <div class="table-wrap tall">
+            <table>
+              <thead>
+                <tr>
+                  <th>N° registro</th>
+                  <th>Fecha</th>
+                  <th>Dia</th>
+                  <th>Mes</th>
+                  <th>Año</th>
+                  <th>Codigo / item</th>
+                  <th>Descripcion</th>
+                  <th>Subfamilia</th>
+                  <th>Tipo</th>
+                  <th>Cantidad</th>
+                  <th>Stock anterior</th>
+                  <th>Stock posterior</th>
+                  <th>Comentario</th>
+                  <th>Usuario</th>
+                  <th>Fecha y hora registro</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="view-dashboard" class="view">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">Analisis visual</span>
+              <h2>Dashboard</h2>
+            </div>
+          </div>
+
+          <div class="toolbar dashboard-filters">
+            <label class="field compact">
+              <span>Buscar inserto</span>
+              <input id="dashInsertSearch" type="search" placeholder="Codigo, descripcion o subfamilia">
+            </label>
+            <label class="field compact">
+              <span>Mes</span>
+              <select id="dashMonth"></select>
+            </label>
+            <label class="field compact">
+              <span>Año</span>
+              <select id="dashYear"></select>
+            </label>
+            <label class="field compact checkbox-field">
+              <span>Grafico general</span>
+              <label class="switch-line">
+                <input id="dashAllowGeneral" type="checkbox">
+                <span>Activar</span>
+              </label>
+            </label>
+          </div>
+
+          <div id="kpiGrid" class="kpi-grid"></div>
+
+          <div class="dashboard-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <h3>Matriz 1: consulta rapida de stock</h3>
+              </div>
+              <div class="table-wrap compact-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Codigo</th>
+                      <th>Descripcion</th>
+                      <th>Subfamilia</th>
+                      <th>Stock</th>
+                      <th>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashStockTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <h3>Matriz 2: movimientos de insertos</h3>
+              </div>
+              <div class="table-wrap compact-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Inserto</th>
+                      <th>Entradas</th>
+                      <th>Salidas</th>
+                      <th>Neto</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashMovementTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+
+          <div class="chart-grid dashboard-consumption-layout">
+            <article class="panel chart-panel main-consumption-panel">
+              <h3 id="consumptionChartTitle">Consumo de inserto por mes</h3>
+              <canvas id="consumptionChart" height="210"></canvas>
+            </article>
+            <article class="panel ranking-panel">
+              <h3>Detalle de consumo filtrado</h3>
+              <div id="rankingList" class="ranking-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="view-agregar" class="view">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">Alta de catalogo</span>
+              <h2>Agregar Nuevo Inserto</h2>
+            </div>
+          </div>
+
+          <form id="newInsertForm" class="industrial-form" autocomplete="off">
+            <div class="form-grid">
+              <label class="field">
+                <span>Codigo o item</span>
+                <input id="newCode" type="text" required placeholder="TO30IXXX0000">
+              </label>
+              <label class="field">
+                <span>Descripcion</span>
+                <input id="newDescription" type="text" required placeholder="Descripcion tecnica del inserto">
+              </label>
+              <label class="field">
+                <span>Subfamilia</span>
+                <input id="newSubfamily" type="text" required list="subfamilyList" placeholder="INSERT (INSERTO)">
+                <datalist id="subfamilyList"></datalist>
+              </label>
+              <label class="field">
+                <span>Stock inicial</span>
+                <input id="newInitialStock" type="number" min="0" step="1" value="0" required>
+              </label>
+              <label class="field">
+                <span>Unidad</span>
+                <input id="newUnit" type="text" value="UND">
+              </label>
+              <label class="field">
+                <span>Stock minimo recomendado</span>
+                <input id="newMinimumStock" type="number" min="0" step="1" value="2" required>
+              </label>
+              <label class="field full">
+                <span>Comentario</span>
+                <textarea id="newComment" rows="3" placeholder="Registro inicial de nuevo inserto"></textarea>
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button class="button button-save" type="submit">Guardar inserto</button>
+              <button id="clearNewInsertBtn" class="button button-danger" type="button">Limpiar</button>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <div id="toastHost" class="toast-host" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
